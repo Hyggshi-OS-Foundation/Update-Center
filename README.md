@@ -5,7 +5,8 @@ A graphical Linux system update manager for Debian/Ubuntu-based distributions, p
 ## Features
 
 - **System Updates**: Check for, browse, and install available package updates
-- **Update History**: View past transactions parsed from real apt/dpkg logs
+- **Update History**: View past transactions parsed from real apt/dpkg logs, plus OTA runs recorded by Update Center
+- **OTA (Hyggshi OS only)**: A dedicated OTA page that runs the Hyggshi OS OTA installer. It is only available when `/etc/os-release` has `ID=hyggshios`; on Ubuntu and other distributions the page is hidden and the OTA command is never run
 - **Repository Manager**: Add third-party repos with GPG key fingerprint verification
 - **Dark/Light Themes**: Switch between visual themes
 - **Bilingual**: English and Vietnamese language support
@@ -36,7 +37,7 @@ make
 │   ├── mainwindow.cpp/h      # Core UI (sidebar, pages, animations)
 │   ├── aptmanager.cpp/h      # APT backend (refresh, list, install)
 │   ├── repositorymanager.cpp/h # Repo management with GPG verification
-│   ├── historymanager.cpp/h  # Parses /var/log/apt/history.log
+│   ├── historymanager.cpp/h  # Parses /var/log/apt/history.log + OTA run history
 │   ├── updateitem.h          # Update item data struct
 │   └── lang.cpp/h            # EN/VI translation system
 └── resources/

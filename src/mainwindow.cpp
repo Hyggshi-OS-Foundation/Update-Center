@@ -508,6 +508,10 @@ void MainWindow::onOtaFinished(bool success, bool skipped, const QString& errorM
         m_otaStatusLabel->setText(TR("ota_only_hyggshi"));
         return;
     }
+
+    // Record the run so it shows up in History (apt logs don't cover OTA).
+    HistoryManager::recordOtaRun(success, errorMessage);
+    m_history->refresh();
     if (!success) {
         m_otaLogView->appendPlainText(QStringLiteral("\n[Error] ") + errorMessage);
         m_otaStatusLabel->setText(TR("ota_failed"));
@@ -1114,10 +1118,12 @@ void MainWindow::populateHistoryTable()
                          ? txn.date.toString("yyyy-MM-dd HH:mm")
                          : QStringLiteral("—"));
         // Summary line: "System Update · N packages updated".
-        QString summary = TR("history_system_update");
-        summary += QStringLiteral(" · ") +
-                   QString::number(txn.packageCount()) + QStringLiteral(" ") +
-                   TR("history_packages");
+        QString summary = txn.ota ? TR("history_ota_update") : TR("history_system_update");
+        if (!txn.ota) {
+            summary += QStringLiteral(" · ") +
+                       QString::number(txn.packageCount()) + QStringLiteral(" ") +
+                       TR("history_packages");
+        }
         top->setText(1, summary);
         top->setText(2, txn.success ? TR("result_success") : TR("result_failed"));
         top->setToolTip(0, txn.commandline.isEmpty() ? QString() : txn.commandline);
@@ -1127,6 +1133,12 @@ void MainWindow::populateHistoryTable()
             top->setFont(c, bold);
             if (c != 1)
                 top->setTextAlignment(c, Qt::AlignCenter);
+        }
+
+        // A failed OTA run shows its error message as a child row.
+        if (txn.ota && !txn.success && !txn.commandline.isEmpty()) {
+            auto* child = new QTreeWidgetItem(top);
+            child->setText(1, txn.commandline);
         }
 
         // Child rows = the individual packages in this transaction.

@@ -3,6 +3,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
 
 #include <algorithm>
 
@@ -28,7 +32,64 @@ HistoryManager::HistoryManager(QObject* parent)
 
 void HistoryManager::refresh()
 {
-    emit historyLoaded(loadLogs());
+    QVector<HistoryTransaction> txs = loadLogs();
+    txs += loadOtaRuns();
+    // Newest first, apt transactions and OTA runs interleaved.
+    std::stable_sort(txs.begin(), txs.end(),
+                     [](const HistoryTransaction& a, const HistoryTransaction& b) {
+                         return a.date > b.date;
+                     });
+    emit historyLoaded(txs);
+}
+
+QString HistoryManager::otaHistoryPath()
+{
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    return dir + QStringLiteral("/ota-history.jsonl");
+}
+
+void HistoryManager::recordOtaRun(bool success, const QString& errorMessage)
+{
+    const QString path = otaHistoryPath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+
+    QJsonObject obj;
+    obj.insert(QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate));
+    obj.insert(QStringLiteral("success"), success);
+    obj.insert(QStringLiteral("error"), errorMessage);
+
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text))
+        return; // history is best-effort; never break the OTA flow
+    f.write(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    f.write("\n");
+}
+
+QVector<HistoryTransaction> HistoryManager::loadOtaRuns() const
+{
+    QVector<HistoryTransaction> out;
+    const QString content = readFile(otaHistoryPath());
+    const QStringList lines = content.split('\n', Qt::SkipEmptyParts);
+    for (const QString& line : lines) {
+        const auto doc = QJsonDocument::fromJson(line.toUtf8());
+        if (!doc.isObject())
+            continue;
+        const QJsonObject o = doc.object();
+        HistoryTransaction t;
+        t.date = QDateTime::fromString(o.value(QStringLiteral("time")).toString(), Qt::ISODate);
+        if (!t.date.isValid())
+            continue;
+        t.success = o.value(QStringLiteral("success")).toBool();
+        t.commandline = o.value(QStringLiteral("error")).toString();
+        t.ota = true;
+        out.append(t);
+    }
+    // Keep the 200 most recent runs.
+    std::sort(out.begin(), out.end(),
+              [](const HistoryTransaction& a, const HistoryTransaction& b) { return a.date > b.date; });
+    if (out.size() > 200)
+        out.resize(200);
+    return out;
 }
 
 QString HistoryManager::readFile(const QString& path) const

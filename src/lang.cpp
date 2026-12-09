@@ -70,6 +70,7 @@ void Lang::loadStrings()
     add("ota_done",            "OTA update completed.",               "Cập nhật OTA hoàn tất.");
     add("ota_failed",          "OTA update failed.",                  "Cập nhật OTA thất bại.");
     add("ota_only_hyggshi",    "OTA is only available on Hyggshi OS.", "OTA chỉ dùng được trên Hyggshi OS.");
+    add("history_ota_update",  "OTA Update",                          "Cập nhật OTA");
     add("status_refreshing_index", "Updating package index…",         "Đang cập nhật danh sách gói…");
     add("status_listing",      "Checking for upgradable packages…",   "Đang kiểm tra các gói có thể nâng cấp…");
     add("err_title",           "Update Center",                       "Trung tâm Cập nhật");
