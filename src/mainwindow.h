@@ -45,6 +45,9 @@ private slots:
     // AptManager callbacks
     void onRefreshOutput(const QString& line);
     void onRefreshFinished(bool success, const QString& errorMessage);
+    void onOtaClicked();
+    void onOtaOutput(const QString& line);
+    void onOtaFinished(bool success, bool skipped, const QString& errorMessage);
     void onListFinished(const QVector<UpdateItem>& items, const QString& errorMessage);
     void onInstallOutput(const QString& line);
     void onInstallSummaryReady(int upgraded, int notUpgraded, bool restartRequired);
@@ -59,6 +62,7 @@ private:
     QWidget* buildSidebar();
     QWidget* buildOverviewPage();
     QWidget* buildUpdatesPage();
+    QWidget* buildOtaPage();
     QWidget* buildHistoryPage();
     QWidget* buildSettingsPage();
 
@@ -105,6 +109,15 @@ private:
     QPushButton* m_toggleCheckLogBtn = nullptr;
     QPlainTextEdit* m_checkLogView = nullptr;
     QString m_lastCheckedTime;
+
+    // ---- OTA page widgets (Hyggshi OS only) ----
+    QLabel* m_otaHeading = nullptr;
+    QLabel* m_otaSubtitle = nullptr;
+    QLabel* m_otaStatusLabel = nullptr;
+    QPushButton* m_otaBtn = nullptr;
+    QProgressBar* m_otaProgress = nullptr;
+    QPlainTextEdit* m_otaLogView = nullptr;
+    bool m_otaInProgress = false;
 
     // ---- updates page widgets ----
     QLabel* m_updatesHeading = nullptr;

@@ -4,6 +4,8 @@
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QFileInfo>
+#include <QFile>
+#include <QTextStream>
 
 namespace {
 // apt's output is localized (e.g. Vietnamese), which breaks our regex-based
@@ -18,7 +20,40 @@ QProcessEnvironment cLocaleEnvironment()
     env.insert("LANGUAGE", "C");
     return env;
 }
+
+const char* const kHyggshiOtaUrl =
+    "https://raw.githubusercontent.com/Hyggshi-OS-Research-Technology/"
+    "Hyggshi-OS-Releases/main/hyggshi-os-ota/client/install.sh";
+
+// Reads the ID= field of os-release (per os-release(5): /etc first, then
+// /usr/lib). Values may be quoted. Returns an empty string if not found.
+QString readOsReleaseId()
+{
+    for (const char* path : { "/etc/os-release", "/usr/lib/os-release" }) {
+        QFile f(QString::fromLatin1(path));
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+            continue;
+        QTextStream in(&f);
+        while (!in.atEnd()) {
+            const QString line = in.readLine().trimmed();
+            if (!line.startsWith(QLatin1String("ID=")))
+                continue; // note: ID_LIKE= does not match "ID="
+            QString v = line.mid(3).trimmed();
+            if (v.size() >= 2 && ((v.startsWith('"') && v.endsWith('"')) ||
+                                  (v.startsWith('\'') && v.endsWith('\''))))
+                v = v.mid(1, v.size() - 2);
+            return v;
+        }
+        return QString();
+    }
+    return QString();
+}
 } // namespace
+
+bool AptManager::isHyggshiOS()
+{
+    return readOsReleaseId() == QLatin1String("hyggshios");
+}
 
 AptManager::AptManager(QObject* parent)
     : QObject(parent)
@@ -81,6 +116,62 @@ void AptManager::refreshIndex()
 
     connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError) {
         emit refreshFinished(false, proc->errorString());
+        if (m_currentProcess == proc)
+            m_currentProcess = nullptr;
+    });
+
+    proc->start();
+}
+
+// ------------------------------------------------------------
+// Hyggshi OS OTA: curl -fsSL <install.sh> | bash (via pkexec, so already root)
+// Only ever runs when os-release says ID=hyggshios.
+// ------------------------------------------------------------
+void AptManager::runHyggshiOta()
+{
+    if (!isHyggshiOS()) {
+        emit otaFinished(true, true, QString());
+        return;
+    }
+
+    auto* proc = new QProcess(this);
+    m_currentProcess = proc;
+    m_otaOutputBuffer.clear();
+
+    // pipefail so a failed curl is not hidden by bash reading an empty script.
+    const QString cmd = QStringLiteral("set -o pipefail; curl -fsSL %1 | bash")
+                            .arg(QLatin1String(kHyggshiOtaUrl));
+    proc->setProgram("pkexec");
+    proc->setArguments({ "bash", "-c", cmd });
+    proc->setProcessChannelMode(QProcess::MergedChannels);
+
+    connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc]() {
+        const QString chunk = QString::fromUtf8(proc->readAllStandardOutput());
+        m_otaOutputBuffer += chunk;
+        const auto lines = chunk.split('\n', Qt::SkipEmptyParts);
+        for (const QString& l : lines)
+            emit otaOutput(l.trimmed());
+    });
+
+    connect(proc, &QProcess::finished, this,
+            [this, proc](int exitCode, QProcess::ExitStatus status) {
+        const bool ok = (status == QProcess::NormalExit && exitCode == 0);
+        QString err;
+        if (!ok) {
+            err = exitCode == 126 || exitCode == 127
+                ? QStringLiteral("Authentication was cancelled or pkexec is unavailable.")
+                : QStringLiteral("Hyggshi OS OTA installer exited with code %1.").arg(exitCode);
+        }
+        emit otaFinished(ok, false, err);
+        if (m_currentProcess == proc)
+            m_currentProcess = nullptr;
+        proc->deleteLater();
+    });
+
+    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart)
+            return; // other errors are followed by finished()
+        emit otaFinished(false, false, proc->errorString());
         if (m_currentProcess == proc)
             m_currentProcess = nullptr;
     });

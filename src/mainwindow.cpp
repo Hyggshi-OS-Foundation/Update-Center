@@ -119,6 +119,7 @@ MainWindow::MainWindow(QWidget* parent)
     m_stack->addWidget(buildUpdatesPage());
     m_stack->addWidget(buildHistoryPage());
     m_stack->addWidget(buildSettingsPage());
+    m_stack->addWidget(buildOtaPage()); // index 4, only shown on Hyggshi OS
     rootLayout->addWidget(m_stack, 1);
 
     setCentralWidget(central);
@@ -135,6 +136,8 @@ MainWindow::MainWindow(QWidget* parent)
     m_apt = new AptManager(this);
     connect(m_apt, &AptManager::refreshOutput, this, &MainWindow::onRefreshOutput);
     connect(m_apt, &AptManager::refreshFinished, this, &MainWindow::onRefreshFinished);
+    connect(m_apt, &AptManager::otaOutput, this, &MainWindow::onOtaOutput);
+    connect(m_apt, &AptManager::otaFinished, this, &MainWindow::onOtaFinished);
     connect(m_apt, &AptManager::listFinished, this, &MainWindow::onListFinished);
     connect(m_apt, &AptManager::installOutput, this, &MainWindow::onInstallOutput);
     connect(m_apt, &AptManager::installSummaryReady, this, &MainWindow::onInstallSummaryReady);
@@ -217,11 +220,14 @@ QWidget* MainWindow::buildSidebar()
     m_navList->setFocusPolicy(Qt::NoFocus);
     m_navList->setUniformItemSizes(true);
 
-    const QStringList icons = { "\u2302", "\u2B07", "\u25F7", "\u2699" }; // house, down-arrow, history, gear
-    for (int i = 0; i < 4; ++i) {
+    const QStringList icons = { "\u2302", "\u2B07", "\u25F7", "\u2699", "\u2601" }; // house, down-arrow, history, gear, cloud (OTA)
+    for (int i = 0; i < 5; ++i) {
         auto* item = new QListWidgetItem(m_navList);
         item->setSizeHint(QSize(0, 46));
         item->setData(Qt::UserRole, icons[i]);
+        // The OTA entry only exists on Hyggshi OS (ID=hyggshios in os-release).
+        if (i == 4 && !AptManager::isHyggshiOS())
+            item->setHidden(true);
     }
     layout->addWidget(m_navList, 1);
 
@@ -462,6 +468,54 @@ void MainWindow::onRefreshFinished(bool success, const QString& errorMessage)
     m_checkStatusLine->setText(TR("status_listing"));
     m_checkLogView->appendPlainText(QStringLiteral("\n$ apt list --upgradable\n"));
     m_apt->listUpgradable();
+}
+
+void MainWindow::onOtaClicked()
+{
+    if (m_otaInProgress || !AptManager::isHyggshiOS())
+        return;
+
+    m_otaInProgress = true;
+    m_otaBtn->setEnabled(false);
+    m_otaBtn->setText(TR("ota_running"));
+    m_otaProgress->show();
+    m_otaStatusLabel->setText(TR("ota_running"));
+    m_otaLogView->clear();
+    m_otaLogView->appendPlainText(QStringLiteral(
+        "$ curl -fsSL https://raw.githubusercontent.com/Hyggshi-OS-Research-Technology/"
+        "Hyggshi-OS-Releases/main/hyggshi-os-ota/client/install.sh | bash\n"));
+
+    // Requires root, triggers a pkexec polkit prompt.
+    m_apt->runHyggshiOta();
+}
+
+void MainWindow::onOtaOutput(const QString& line)
+{
+    if (!line.isEmpty()) {
+        m_otaLogView->appendPlainText(line);
+        m_otaLogView->verticalScrollBar()->setValue(m_otaLogView->verticalScrollBar()->maximum());
+    }
+}
+
+void MainWindow::onOtaFinished(bool success, bool skipped, const QString& errorMessage)
+{
+    m_otaInProgress = false;
+    m_otaProgress->hide();
+    m_otaBtn->setEnabled(true);
+    m_otaBtn->setText(TR("btn_ota_run"));
+
+    if (skipped) {
+        m_otaStatusLabel->setText(TR("ota_only_hyggshi"));
+        return;
+    }
+    if (!success) {
+        m_otaLogView->appendPlainText(QStringLiteral("\n[Error] ") + errorMessage);
+        m_otaStatusLabel->setText(TR("ota_failed"));
+        QMessageBox::warning(this, TR("err_title"), TR("ota_failed") + "\n\n" + errorMessage);
+        return;
+    }
+    m_otaLogView->appendPlainText(QStringLiteral("\n[Success] OTA update completed."));
+    m_otaStatusLabel->setText(TR("ota_done"));
 }
 
 void MainWindow::onListFinished(const QVector<UpdateItem>& items, const QString& errorMessage)
@@ -945,6 +999,58 @@ void MainWindow::showInstallCompleteDialog(int upgraded, int notUpgraded, bool r
 // ============================================================
 // History page
 // ============================================================
+QWidget* MainWindow::buildOtaPage()
+{
+    auto* page = new QWidget();
+    page->setObjectName("pageOta");
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(36, 32, 36, 32);
+    layout->setSpacing(14);
+
+    m_otaHeading = new QLabel();
+    m_otaHeading->setObjectName("pageHeading");
+    m_otaSubtitle = new QLabel();
+    m_otaSubtitle->setObjectName("pageSubtitle");
+    m_otaSubtitle->setWordWrap(true);
+    layout->addWidget(m_otaHeading);
+    layout->addWidget(m_otaSubtitle);
+
+    auto* card = makeCard();
+    auto* cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(24, 20, 24, 20);
+    cardLayout->setSpacing(12);
+
+    auto* topRow = new QHBoxLayout();
+    m_otaStatusLabel = new QLabel();
+    m_otaStatusLabel->setObjectName("mutedLabel");
+    m_otaStatusLabel->setWordWrap(true);
+    m_otaBtn = new QPushButton();
+    m_otaBtn->setObjectName("primaryButton");
+    m_otaBtn->setCursor(Qt::PointingHandCursor);
+    m_otaBtn->setFixedWidth(190);
+    connect(m_otaBtn, &QPushButton::clicked, this, &MainWindow::onOtaClicked);
+    topRow->addWidget(m_otaStatusLabel, 1);
+    topRow->addWidget(m_otaBtn, 0, Qt::AlignTop);
+    cardLayout->addLayout(topRow);
+
+    m_otaProgress = new QProgressBar();
+    m_otaProgress->setObjectName("checkProgress");
+    m_otaProgress->setRange(0, 0);
+    m_otaProgress->setTextVisible(false);
+    m_otaProgress->setFixedHeight(6);
+    m_otaProgress->hide();
+    cardLayout->addWidget(m_otaProgress);
+
+    m_otaLogView = new QPlainTextEdit();
+    m_otaLogView->setObjectName("logView");
+    m_otaLogView->setReadOnly(true);
+    m_otaLogView->setPlainText(QStringLiteral("$ Terminal log stream ready."));
+    cardLayout->addWidget(m_otaLogView, 1);
+
+    layout->addWidget(card, 1);
+    return page;
+}
+
 QWidget* MainWindow::buildHistoryPage()
 {
     auto* page = new QWidget();
@@ -1544,8 +1650,8 @@ void MainWindow::retranslateUi()
     setWindowTitle(TR("window_title"));
     m_appTitleLabel->setText(TR("app_title"));
 
-    const QStringList navKeys = { "nav_overview", "nav_updates", "nav_history", "nav_settings" };
-    const QStringList icons = { "\u2302", "\u2B07", "\u25F7", "\u2699" };
+    const QStringList navKeys = { "nav_overview", "nav_updates", "nav_history", "nav_settings", "nav_ota" };
+    const QStringList icons = { "\u2302", "\u2B07", "\u25F7", "\u2699", "\u2601" };
     for (int i = 0; i < m_navList->count(); ++i) {
         auto* item = m_navList->item(i);
         item->setText("  " + icons[i] + "   " + Lang::instance().t(navKeys[i]));
@@ -1581,6 +1687,13 @@ void MainWindow::retranslateUi()
     m_historyTree->setHeaderLabels({ TR("col_date"), TR("col_item"), TR("col_result") });
     m_historyEmptyLabel->setText(TR("history_empty"));
     populateHistoryTable();
+
+    // OTA page
+    m_otaHeading->setText(TR("ota_heading"));
+    m_otaSubtitle->setText(TR("ota_subtitle"));
+    m_otaBtn->setText(m_otaInProgress ? TR("ota_running") : TR("btn_ota_run"));
+    if (!m_otaInProgress && m_otaStatusLabel->text().isEmpty())
+        m_otaStatusLabel->setText(TR("ota_idle"));
 
     // Settings page
     m_settingsHeading->setText(TR("settings_heading"));

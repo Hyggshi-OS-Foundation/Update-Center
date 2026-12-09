@@ -60,6 +60,16 @@ void Lang::loadStrings()
     add("never",                "Never",                               "Chưa bao giờ");
     add("btn_check_updates",   "Check for Updates",                   "Kiểm tra cập nhật");
     add("btn_checking",        "Checking…",                           "Đang kiểm tra…");
+    // ---- OTA page (Hyggshi OS only) ----
+    add("nav_ota",             "OTA",                                 "OTA");
+    add("ota_heading",         "Hyggshi OS OTA",                      "Cập nhật OTA Hyggshi OS");
+    add("ota_subtitle",        "Over-the-air updates for the Hyggshi OS base system. Available on Hyggshi OS only.", "Cập nhật hệ thống nền Hyggshi OS qua mạng (OTA). Chỉ dùng được trên Hyggshi OS.");
+    add("ota_idle",            "Ready to run the OTA update.",        "Sẵn sàng chạy cập nhật OTA.");
+    add("btn_ota_run",         "Run OTA update",                      "Chạy cập nhật OTA");
+    add("ota_running",         "Running OTA update…",                 "Đang chạy cập nhật OTA…");
+    add("ota_done",            "OTA update completed.",               "Cập nhật OTA hoàn tất.");
+    add("ota_failed",          "OTA update failed.",                  "Cập nhật OTA thất bại.");
+    add("ota_only_hyggshi",    "OTA is only available on Hyggshi OS.", "OTA chỉ dùng được trên Hyggshi OS.");
     add("status_refreshing_index", "Updating package index…",         "Đang cập nhật danh sách gói…");
     add("status_listing",      "Checking for upgradable packages…",   "Đang kiểm tra các gói có thể nâng cấp…");
     add("err_title",           "Update Center",                       "Trung tâm Cập nhật");
