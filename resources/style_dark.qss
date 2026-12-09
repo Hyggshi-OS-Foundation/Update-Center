@@ -244,6 +244,7 @@ QComboBox {
     border-radius: 6px;
     padding: 6px 10px;
     min-width: 160px;
+    min-height: 22px;
 }
 QComboBox:hover { border-color: #5B8DFF; }
 QComboBox::drop-down { border: none; width: 24px; }
@@ -261,6 +262,7 @@ QLineEdit[error="true"] { border: 1px solid #E0527A; background: #2A1A20; }
 QCheckBox {
     spacing: 8px;
     padding: 2px 0;
+    min-height: 24px;
 }
 QCheckBox::indicator {
     width: 18px;

@@ -1322,11 +1322,11 @@ void MainWindow::populateRepoList()
         const RepoInfo& official = RepositoryManager::officialRepository();
         const bool enabled = RepositoryManager::isEnabled(official);
         auto* item = new QListWidgetItem(m_repoListWidget);
-        item->setSizeHint(QSize(0, 52));
+        item->setSizeHint(QSize(0, 76));
 
         auto* row = new QWidget();
         auto* rowLayout = new QVBoxLayout(row);
-        rowLayout->setContentsMargins(12, 6, 12, 6);
+        rowLayout->setContentsMargins(12, 8, 12, 8);
         rowLayout->setSpacing(2);
 
         auto* top = new QHBoxLayout();
@@ -1368,11 +1368,11 @@ void MainWindow::populateRepoList()
     // --- User-added custom repositories (structured, GPG-verified) ---
     for (const auto& repo : std::as_const(m_repoSources)) {
         auto* item = new QListWidgetItem(m_repoListWidget);
-        item->setSizeHint(QSize(0, 52));
+        item->setSizeHint(QSize(0, 76));
 
         auto* row = new QWidget();
         auto* rowLayout = new QVBoxLayout(row);
-        rowLayout->setContentsMargins(12, 6, 12, 6);
+        rowLayout->setContentsMargins(12, 8, 12, 8);
         rowLayout->setSpacing(2);
 
         auto* top = new QHBoxLayout();
@@ -1399,7 +1399,7 @@ void MainWindow::populateRepoList()
     }
 
     const int rows = 1 + m_repoSources.size();
-    m_repoListWidget->setFixedHeight(qMin(rows, 5) * 52);
+    m_repoListWidget->setFixedHeight(qMin(rows, 5) * 76);
     m_repoEmptyLabel->setVisible(m_repoSources.isEmpty());
 }
 
