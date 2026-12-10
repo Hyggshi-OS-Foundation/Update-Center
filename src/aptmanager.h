@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QVector>
 #include <QStringList>
+#include <QMap>
+#include <functional>
 #include "updateitem.h"
 
 class QProcess;
@@ -50,6 +52,20 @@ public:
     // it emits otaFinished(true, skipped=true) without running anything.
     void runHyggshiOta();
 
+    // ---- Hyggshi OS OTA client (hyggshi-ota). All of these are Hyggshi OS only. ----
+    // Is the hyggshi-ota CLI present (/usr/local/bin or /usr/bin)?
+    static bool otaClientInstalled();
+    static QString otaClientPath();
+
+    // `hyggshi-ota status` (no root, no network): parsed "Label : value" fields
+    // such as "Operating System", "Desktop Env", "Current Version", "Update Channel".
+    void otaStatus();
+    // `hyggshi-ota check` (no root, needs network). The CLI exits 0 both for
+    // "update available" and "up to date", so the text is parsed.
+    void otaCheck();
+    // `pkexec hyggshi-ota upgrade -y` (root).
+    void otaUpgrade();
+
     // Huỷ tiến trình cài đặt/kiểm tra đang chạy, nếu có
     // Cancel any in-flight refresh/install process
     void cancelCurrent();
@@ -60,6 +76,10 @@ signals:
 
     void otaOutput(const QString& line);
     void otaFinished(bool success, bool skipped, const QString& errorMessage);
+    void otaStatusReady(const QMap<QString, QString>& fields, const QString& errorMessage);
+    void otaCheckFinished(bool ok, bool updateAvailable, const QString& currentVersion,
+                          const QString& latestVersion, const QString& errorMessage);
+    void otaUpgradeFinished(bool ok, const QString& errorMessage);
 
     void listFinished(const QVector<UpdateItem>& items, const QString& errorMessage);
 
@@ -72,6 +92,12 @@ signals:
     void installFinished(bool success, const QString& errorMessage);
 
 private:
+    // Runs `program args`, merges stdout/stderr, strips ANSI colors, optionally
+    // streams lines via otaOutput(), and calls done() exactly once.
+    // done(normalExit, exitCode, fullOutput, startError)
+    void startOtaProcess(const QString& program, const QStringList& args, bool streamLines,
+                         std::function<void(bool, int, const QString&, const QString&)> done);
+
     qint64 fetchDownloadSize(const QString& packageName) const;
 
     QProcess* m_currentProcess = nullptr;
