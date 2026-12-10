@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QMap>
 #include <QVector>
 #include <QPair>
 #include <QIcon>
@@ -45,7 +46,14 @@ private slots:
     // AptManager callbacks
     void onRefreshOutput(const QString& line);
     void onRefreshFinished(bool success, const QString& errorMessage);
-    void onOtaClicked();
+    void onOtaClicked();          // install / reinstall the OTA client
+    void onOtaCheckClicked();
+    void onOtaUpgradeClicked();
+    void onToggleOtaLog();
+    void onOtaStatusReady(const QMap<QString, QString>& fields, const QString& errorMessage);
+    void onOtaCheckFinished(bool ok, bool updateAvailable, const QString& currentVersion,
+                            const QString& latestVersion, const QString& errorMessage);
+    void onOtaUpgradeFinished(bool ok, const QString& errorMessage);
     void onOtaOutput(const QString& line);
     void onOtaFinished(bool success, bool skipped, const QString& errorMessage);
     void onListFinished(const QVector<UpdateItem>& items, const QString& errorMessage);
@@ -63,6 +71,10 @@ private:
     QWidget* buildOverviewPage();
     QWidget* buildUpdatesPage();
     QWidget* buildOtaPage();
+    void refreshOtaStatus();
+    void setOtaBusy(bool busy, const QString& message = QString());
+    void setOtaBanner(const QString& state, const QString& icon,
+                      const QString& text, const QString& detail);
     QWidget* buildHistoryPage();
     QWidget* buildSettingsPage();
 
@@ -113,11 +125,26 @@ private:
     // ---- OTA page widgets (Hyggshi OS only) ----
     QLabel* m_otaHeading = nullptr;
     QLabel* m_otaSubtitle = nullptr;
-    QLabel* m_otaStatusLabel = nullptr;
-    QPushButton* m_otaBtn = nullptr;
+    QLabel* m_otaStatusIcon = nullptr;
+    QLabel* m_otaStatusLabel = nullptr;   // banner headline
+    QLabel* m_otaDetailLabel = nullptr;   // banner detail line
+    QLabel* m_otaOsLabel = nullptr;
+    QLabel* m_otaOsValue = nullptr;
+    QLabel* m_otaDesktopLabel = nullptr;
+    QLabel* m_otaDesktopValue = nullptr;
+    QLabel* m_otaVersionLabel = nullptr;
+    QLabel* m_otaVersionValue = nullptr;
+    QLabel* m_otaChannelLabel = nullptr;
+    QLabel* m_otaChannelValue = nullptr;
+    QPushButton* m_otaCheckBtn = nullptr;
+    QPushButton* m_otaUpgradeBtn = nullptr;
+    QPushButton* m_otaBtn = nullptr;      // install / reinstall OTA client
+    QPushButton* m_otaToggleLogBtn = nullptr;
     QProgressBar* m_otaProgress = nullptr;
     QPlainTextEdit* m_otaLogView = nullptr;
     bool m_otaInProgress = false;
+    bool m_otaClientInstalled = false;
+    bool m_otaUpdateAvailable = false;
 
     // ---- updates page widgets ----
     QLabel* m_updatesHeading = nullptr;
