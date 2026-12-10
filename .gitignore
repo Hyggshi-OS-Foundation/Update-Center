@@ -60,3 +60,13 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Debian packaging build output (keep debian/changelog, control, copyright, rules, source/)
+debian/.debhelper/
+debian/*.substvars
+debian/*.debhelper.log
+debian/debhelper-build-stamp
+debian/files
+debian/updatecenter/
+debian/updatecenter-dbgsym/
+obj-*/
