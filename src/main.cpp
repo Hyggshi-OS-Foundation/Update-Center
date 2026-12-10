@@ -5,33 +5,8 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QRegularExpression>
+#include "aptmanager.h"
 #include "mainwindow.h"
-
-// ---------------------------------------------------------------------------
-// Read the value of a key from /etc/os-release (e.g. "ID" -> "hyggshios").
-// Lines are in the form KEY=value or KEY="value".
-// ---------------------------------------------------------------------------
-static QString readOsReleaseField(const QString& key)
-{
-    QFile f(QStringLiteral("/etc/os-release"));
-    if (!f.open(QFile::ReadOnly | QFile::Text))
-        return {};
-    QTextStream in(&f);
-    const QString prefix = key + QLatin1Char('=');
-    while (!in.atEnd()) {
-        const QString line = in.readLine().trimmed();
-        if (line.startsWith(prefix)) {
-            QString value = line.mid(prefix.size());
-            // Strip surrounding quotes if present.
-            if ((value.startsWith('"') && value.endsWith('"')) ||
-                (value.startsWith('\'') && value.endsWith('\''))) {
-                value = value.mid(1, value.size() - 2);
-            }
-            return value;
-        }
-    }
-    return {};
-}
 
 // ---------------------------------------------------------------------------
 // Install the Hyggshi OS OTA client (runs the upstream install script through
@@ -62,29 +37,14 @@ int main(int argc, char* argv[])
     app.setWindowIcon(QIcon(":/resources/updatecenter.svg"));
 
     // -----------------------------------------------------------------------
-    // OS compatibility check — Update Center is designed exclusively for
-    // Hyggshi OS.  Reject any other distribution before the main window
-    // is even created so the user gets a clear, actionable message.
+    // OTA client bootstrap — Hyggshi OS only (ID=hyggshios in os-release).
+    // Update Center itself runs on any apt-based distro, but the OTA client
+    // must never be installed or run on other distributions (Ubuntu, ...).
+    // If the Hyggshi OTA client binary is not yet present, install it
+    // automatically before opening the main window.
     // -----------------------------------------------------------------------
-    const QString osId = readOsReleaseField(QStringLiteral("ID")).toLower();
-    if (osId != QLatin1String("hyggshios")) {
-        const QString detected = osId.isEmpty() ? QStringLiteral("unknown") : osId;
-        QMessageBox::critical(
-            nullptr,
-            QStringLiteral("Hyggshi OS Update Center"),
-            QStringLiteral(
-                "This application is designed exclusively for Hyggshi OS.\n\n"
-                "Detected OS ID: \"") + detected + QStringLiteral("\"") +
-            QStringLiteral("\n\nUpdate Center cannot run on this distribution."));
-        return 1;
-    }
-
-    // -----------------------------------------------------------------------
-    // OTA client bootstrap — if the Hyggshi OTA client binary is not yet
-    // present on this machine, install it automatically before opening the
-    // main window.
-    // -----------------------------------------------------------------------
-    if (!QFile::exists(QStringLiteral("/usr/bin/hyggshi-ota")) &&
+    if (AptManager::isHyggshiOS() &&
+        !QFile::exists(QStringLiteral("/usr/bin/hyggshi-ota")) &&
         !QFile::exists(QStringLiteral("/usr/local/bin/hyggshi-ota"))) {
         QMessageBox infoBox;
         infoBox.setWindowTitle(QStringLiteral("Hyggshi OS Update Center"));

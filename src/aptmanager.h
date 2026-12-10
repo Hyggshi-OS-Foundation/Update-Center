@@ -39,6 +39,17 @@ public:
     // Step 3: install the selected packages (requires root)
     void installPackages(const QStringList& packageNames);
 
+    // Chỉ true khi /etc/os-release (hoặc /usr/lib/os-release) có ID=hyggshios.
+    // True only when os-release says ID=hyggshios (Ubuntu, Debian, Mint... => false).
+    static bool isHyggshiOS();
+
+    // Chạy trình cài OTA của Hyggshi OS (curl ... | bash, qua pkexec).
+    // Chỉ chạy trên Hyggshi OS; trên distro khác phát otaFinished(true, ...)
+    // với cờ skipped=true mà không chạy gì.
+    // Runs the Hyggshi OS OTA installer. Hyggshi OS only; on any other distro
+    // it emits otaFinished(true, skipped=true) without running anything.
+    void runHyggshiOta();
+
     // Huỷ tiến trình cài đặt/kiểm tra đang chạy, nếu có
     // Cancel any in-flight refresh/install process
     void cancelCurrent();
@@ -46,6 +57,9 @@ public:
 signals:
     void refreshOutput(const QString& line);
     void refreshFinished(bool success, const QString& errorMessage);
+
+    void otaOutput(const QString& line);
+    void otaFinished(bool success, bool skipped, const QString& errorMessage);
 
     void listFinished(const QVector<UpdateItem>& items, const QString& errorMessage);
 
@@ -63,4 +77,5 @@ private:
     QProcess* m_currentProcess = nullptr;
     QString m_refreshOutputBuffer;
     QString m_installOutputBuffer;
+    QString m_otaOutputBuffer;
 };

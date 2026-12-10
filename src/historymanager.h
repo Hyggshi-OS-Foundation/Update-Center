@@ -24,6 +24,10 @@ struct HistoryTransaction
     QString   result;        // human-readable result, filled from translation later
     QVector<HistoryEntry> entries;
 
+    // True for a Hyggshi OS OTA run recorded by Update Center itself (not apt).
+    // For these, `commandline` holds the error message when success == false.
+    bool      ota = false;
+
     int packageCount() const { return entries.size(); }
     bool isValid() const { return date.isValid(); }
 };
@@ -41,11 +45,18 @@ public:
     // Re-read the logs and emit historyLoaded() with the result.
     void refresh();
 
+    // Append one OTA run (Hyggshi OS only) to Update Center's own OTA history
+    // file under the app data folder. apt logs know nothing about OTA, so this
+    // is the only record. Call refresh() afterwards to show it.
+    static void recordOtaRun(bool success, const QString& errorMessage);
+
 signals:
     void historyLoaded(const QVector<HistoryTransaction>& transactions);
 
 private:
     QVector<HistoryTransaction> loadLogs() const;
+    QVector<HistoryTransaction> loadOtaRuns() const;
+    static QString otaHistoryPath();
 
     // apt history.log -> perfectly grouped transactions.
     QVector<HistoryTransaction> parseAptHistory(const QString& content) const;
