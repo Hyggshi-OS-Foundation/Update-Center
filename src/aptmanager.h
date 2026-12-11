@@ -59,7 +59,8 @@ public:
 
     // `hyggshi-ota status` (no root, no network): parsed "Label : value" fields
     // such as "Operating System", "Desktop Env", "Current Version", "Update Channel".
-    void otaStatus();
+    // streamToLog=true also emits each line via otaOutput() (for the log view).
+    void otaStatus(bool streamToLog = false);
     // `hyggshi-ota check` (no root, needs network). The CLI exits 0 both for
     // "update available" and "up to date", so the text is parsed.
     void otaCheck();

@@ -47,6 +47,7 @@ private slots:
     void onRefreshOutput(const QString& line);
     void onRefreshFinished(bool success, const QString& errorMessage);
     void onOtaClicked();          // install / reinstall the OTA client
+    void onOtaStatusClicked();
     void onOtaCheckClicked();
     void onOtaUpgradeClicked();
     void onToggleOtaLog();
@@ -136,6 +137,7 @@ private:
     QLabel* m_otaVersionValue = nullptr;
     QLabel* m_otaChannelLabel = nullptr;
     QLabel* m_otaChannelValue = nullptr;
+    QPushButton* m_otaStatusBtn = nullptr;
     QPushButton* m_otaCheckBtn = nullptr;
     QPushButton* m_otaUpgradeBtn = nullptr;
     QPushButton* m_otaBtn = nullptr;      // install / reinstall OTA client
@@ -144,6 +146,7 @@ private:
     QPlainTextEdit* m_otaLogView = nullptr;
     bool m_otaInProgress = false;
     bool m_otaClientInstalled = false;
+    bool m_otaStatusFromButton = false;
     bool m_otaUpdateAvailable = false;
 
     // ---- updates page widgets ----

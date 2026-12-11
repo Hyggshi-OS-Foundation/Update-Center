@@ -250,13 +250,13 @@ void AptManager::startOtaProcess(const QString& program, const QStringList& args
     proc->start();
 }
 
-void AptManager::otaStatus()
+void AptManager::otaStatus(bool streamToLog)
 {
     if (!isHyggshiOS() || !otaClientInstalled()) {
         emit otaStatusReady({}, QStringLiteral("hyggshi-ota is not installed."));
         return;
     }
-    startOtaProcess(otaClientPath(), { QStringLiteral("status") }, false,
+    startOtaProcess(otaClientPath(), { QStringLiteral("status") }, streamToLog,
         [this](bool normal, int code, const QString& out, const QString& startErr) {
             QMap<QString, QString> fields;
             const bool ok = normal && code == 0;
