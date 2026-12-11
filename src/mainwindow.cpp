@@ -1056,6 +1056,10 @@ QWidget* MainWindow::buildOtaPage()
 
     auto* btnRow = new QHBoxLayout();
     btnRow->setSpacing(10);
+    m_otaStatusBtn = new QPushButton();
+    m_otaStatusBtn->setObjectName("secondaryButton");
+    m_otaStatusBtn->setCursor(Qt::PointingHandCursor);
+    connect(m_otaStatusBtn, &QPushButton::clicked, this, &MainWindow::onOtaStatusClicked);
     m_otaCheckBtn = new QPushButton();
     m_otaCheckBtn->setObjectName("primaryButton");
     m_otaCheckBtn->setCursor(Qt::PointingHandCursor);
@@ -1075,6 +1079,7 @@ QWidget* MainWindow::buildOtaPage()
     m_otaToggleLogBtn->setObjectName("logToggleBtn");
     m_otaToggleLogBtn->setCursor(Qt::PointingHandCursor);
     connect(m_otaToggleLogBtn, &QPushButton::clicked, this, &MainWindow::onToggleOtaLog);
+    btnRow->addWidget(m_otaStatusBtn);
     btnRow->addWidget(m_otaCheckBtn);
     btnRow->addWidget(m_otaUpgradeBtn);
     btnRow->addWidget(m_otaBtn);
@@ -1134,14 +1139,17 @@ void MainWindow::setOtaBusy(bool busy, const QString& message)
     m_otaInProgress = busy;
     m_otaProgress->setVisible(busy);
     if (busy) {
+        m_otaStatusBtn->setEnabled(false);
         m_otaCheckBtn->setEnabled(false);
         m_otaUpgradeBtn->setEnabled(false);
         m_otaBtn->setEnabled(false);
-        setOtaBanner(QStringLiteral("checking"), QStringLiteral("\u21BB"), message, QString());
+        if (!message.isEmpty())
+            setOtaBanner(QStringLiteral("checking"), QStringLiteral("\u21BB"), message, QString());
         m_otaLogView->show();
         m_otaToggleLogBtn->setText(TR("btn_hide_log"));
     } else {
         m_otaBtn->setEnabled(true);
+        m_otaStatusBtn->setEnabled(m_otaClientInstalled);
         m_otaCheckBtn->setEnabled(m_otaClientInstalled);
         m_otaUpgradeBtn->setEnabled(m_otaClientInstalled && m_otaUpdateAvailable);
     }
@@ -1164,6 +1172,14 @@ void MainWindow::onOtaStatusReady(const QMap<QString, QString>& fields, const QS
 {
     const bool wasInstalled = m_otaClientInstalled;
     m_otaClientInstalled = AptManager::otaClientInstalled();
+
+    // Started from the Status button: end its busy state and log any error.
+    if (m_otaStatusFromButton) {
+        m_otaStatusFromButton = false;
+        setOtaBusy(false);
+        if (!errorMessage.isEmpty())
+            m_otaLogView->appendPlainText(QStringLiteral("\n[Error] ") + errorMessage);
+    }
     m_otaBtn->setText(m_otaClientInstalled ? TR("btn_ota_reinstall") : TR("btn_ota_install_client"));
 
     if (errorMessage.isEmpty()) {
@@ -1187,6 +1203,17 @@ void MainWindow::onOtaStatusReady(const QMap<QString, QString>& fields, const QS
 
     if (!m_otaInProgress)
         setOtaBusy(false); // refresh button enabled states
+}
+
+void MainWindow::onOtaStatusClicked()
+{
+    if (m_otaInProgress || !AptManager::isHyggshiOS())
+        return;
+    m_otaLogView->clear();
+    m_otaLogView->appendPlainText(QStringLiteral("$ hyggshi-ota status\n"));
+    m_otaStatusFromButton = true;
+    setOtaBusy(true); // keeps the current banner, shows the log + progress
+    m_apt->otaStatus(true);
 }
 
 void MainWindow::onOtaCheckClicked()
@@ -1906,6 +1933,7 @@ void MainWindow::retranslateUi()
     // OTA page
     m_otaHeading->setText(TR("ota_heading"));
     m_otaSubtitle->setText(TR("ota_subtitle"));
+    m_otaStatusBtn->setText(TR("btn_ota_status"));
     m_otaCheckBtn->setText(TR("btn_ota_check"));
     m_otaUpgradeBtn->setText(TR("btn_ota_upgrade"));
     m_otaBtn->setText(m_otaClientInstalled ? TR("btn_ota_reinstall") : TR("btn_ota_install_client"));

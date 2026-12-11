@@ -68,6 +68,7 @@ void Lang::loadStrings()
     add("ota_only_hyggshi",    "OTA is only available on Hyggshi OS.", "OTA chỉ dùng được trên Hyggshi OS.");
     add("ota_idle",            "OTA is ready",                        "OTA đã sẵn sàng");
     add("ota_idle_hint",       "Press Check for updates to look for a new Hyggshi OS release.", "Bấm Kiểm tra cập nhật để tìm bản Hyggshi OS mới.");
+    add("btn_ota_status",      "Status",                              "Trạng thái");
     add("btn_ota_check",       "Check for updates",                   "Kiểm tra cập nhật");
     add("btn_ota_upgrade",     "Upgrade now",                         "Nâng cấp ngay");
     add("btn_ota_install_client", "Install OTA client",               "Cài OTA client");
