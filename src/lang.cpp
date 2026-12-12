@@ -123,8 +123,8 @@ void Lang::loadStrings()
     add("install_done",        "Installation complete",               "Cài đặt hoàn tất");
     add("selection_summary",   "%1 updates selected",                 "%1 bản cập nhật đã chọn");
     add("selection_download",  "Download: %1",                        "Dung lượng tải: %1");
-    add("btn_show_log",        "🔍 Log",                              "🔍 Xem Log");
-    add("btn_hide_log",        "✕ Hide Log",                          "✕ Ẩn Log");
+    add("btn_show_log",        "Log",                              "Xem Log");
+    add("btn_hide_log",        "Hide Log",                          "Ẩn Log");
 
     // ---- Install-complete dialog ----
     add("install_complete_title",    "Update completed",              "Cập nhật hoàn tất");
@@ -162,7 +162,7 @@ void Lang::loadStrings()
     add("channel_stable",      "Stable",                              "Ổn định");
     add("channel_beta",        "Beta",                                "Thử nghiệm (Beta)");
     add("settings_about",      "About",                               "Giới thiệu");
-    add("settings_about_text", "Update Center v1.3.2 — built with Qt 6.", "Trung tâm Cập nhật v1.3.2 — xây dựng bằng Qt 6.");
+    add("settings_about_text", "Update Center v1.3.3 — built with Qt 6.", "Trung tâm Cập nhật v1.3.3 — xây dựng bằng Qt 6.");
 
     // ---- Settings: repository sources ----
     add("settings_repo_heading", "Repository Sources",                "Nguồn kho lưu trữ");
