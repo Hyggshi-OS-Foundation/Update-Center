@@ -414,8 +414,13 @@ jobs:
       # Commit and push APT repository
       # --------------------------------------------------------
       - name: Commit and push APT repository
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           set -e
+
+          KEY_ID="33F527C35036B510FFD10A1078517E50002AC314"
+          MSG="Publish updatecenter ${{ github.ref_name }} via CI"
 
           cd apt-repo
 
@@ -429,6 +434,32 @@ jobs:
             exit 0
           fi
 
-          git commit -m "Publish updatecenter ${{ github.ref_name }} via CI"
+          git commit -m "$MSG"
 
-          git push origin gh-pages
+          # Someone else (another app, or a maintainer) may push to gh-pages while this
+          # job runs. When the push is rejected, rebuild and re-sign the index on top of
+          # the new tip so no package is lost, then push again.
+          for attempt in 1 2 3 4 5; do
+            if git push origin gh-pages; then
+              echo "Published on attempt $attempt."
+              exit 0
+            fi
+
+            echo "Push rejected (attempt $attempt), rebuilding on top of origin/gh-pages..."
+            git fetch -q origin gh-pages
+            git reset -q --hard origin/gh-pages
+
+            GPG_KEY_ID="$KEY_ID" GPG_PASSPHRASE="$GPG_PASSPHRASE" \
+              scripts/rebuild-index.sh --add ../debs/*.deb
+
+            git add dists pool
+            if git diff --cached --quiet; then
+              echo "Nothing left to publish."
+              exit 0
+            fi
+            git commit -m "$MSG"
+            sleep $((attempt * 3))
+          done
+
+          echo "ERROR: could not push to gh-pages after 5 attempts."
+          exit 1
