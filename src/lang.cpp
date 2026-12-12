@@ -162,7 +162,7 @@ void Lang::loadStrings()
     add("channel_stable",      "Stable",                              "Ổn định");
     add("channel_beta",        "Beta",                                "Thử nghiệm (Beta)");
     add("settings_about",      "About",                               "Giới thiệu");
-    add("settings_about_text", "Update Center v1.3.0 — built with Qt 6.", "Trung tâm Cập nhật v1.3.0 — xây dựng bằng Qt 6.");
+    add("settings_about_text", "Update Center v1.3.1 — built with Qt 6.", "Trung tâm Cập nhật v1.3.1 — xây dựng bằng Qt 6.");
 
     // ---- Settings: repository sources ----
     add("settings_repo_heading", "Repository Sources",                "Nguồn kho lưu trữ");

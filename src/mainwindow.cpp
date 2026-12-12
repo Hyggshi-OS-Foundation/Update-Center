@@ -383,7 +383,7 @@ QWidget* MainWindow::buildOverviewPage()
 
     m_installedVersionLabel = new QLabel();
     m_installedVersionLabel->setObjectName("mutedLabel");
-    m_installedVersionValue = new QLabel("1.3.0");
+    m_installedVersionValue = new QLabel("1.3.1");
     m_installedVersionValue->setObjectName("infoValue");
 
     m_channelLabelOverview = new QLabel();
