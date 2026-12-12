@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QTextStream>
+#include <memory>
 
 namespace {
 // apt's output is localized (e.g. Vietnamese), which breaks our regex-based
@@ -47,6 +48,13 @@ QString readOsReleaseId()
         return QString();
     }
     return QString();
+}
+
+// hyggshi-ota prints ANSI colors unconditionally; remove them for display/parsing.
+QString stripAnsi(QString text)
+{
+    static const QRegularExpression re(QStringLiteral("\\x1B\\[[0-9;?]*[A-Za-z]"));
+    return text.remove(re);
 }
 } // namespace
 
@@ -177,6 +185,158 @@ void AptManager::runHyggshiOta()
     });
 
     proc->start();
+}
+
+// ------------------------------------------------------------
+// Hyggshi OS OTA client (hyggshi-ota): status / check / upgrade
+// ------------------------------------------------------------
+QString AptManager::otaClientPath()
+{
+    for (const char* p : { "/usr/local/bin/hyggshi-ota", "/usr/bin/hyggshi-ota" }) {
+        if (QFileInfo::exists(QString::fromLatin1(p)))
+            return QString::fromLatin1(p);
+    }
+    return QString();
+}
+
+bool AptManager::otaClientInstalled()
+{
+    return !otaClientPath().isEmpty();
+}
+
+void AptManager::startOtaProcess(const QString& program, const QStringList& args, bool streamLines,
+                                 std::function<void(bool, int, const QString&, const QString&)> done)
+{
+    auto* proc = new QProcess(this);
+    m_currentProcess = proc;
+    auto buffer = std::make_shared<QString>();
+    auto finishedOnce = std::make_shared<bool>(false);
+
+    proc->setProgram(program);
+    proc->setArguments(args);
+    proc->setProcessChannelMode(QProcess::MergedChannels);
+
+    connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc, buffer, streamLines]() {
+        const QString chunk = stripAnsi(QString::fromUtf8(proc->readAllStandardOutput()));
+        *buffer += chunk;
+        if (!streamLines)
+            return;
+        const auto lines = chunk.split('\n', Qt::SkipEmptyParts);
+        for (const QString& l : lines)
+            emit otaOutput(l.trimmed());
+    });
+
+    connect(proc, &QProcess::finished, this,
+            [this, proc, buffer, finishedOnce, done](int exitCode, QProcess::ExitStatus status) {
+        if (*finishedOnce)
+            return;
+        *finishedOnce = true;
+        done(status == QProcess::NormalExit, exitCode, *buffer, QString());
+        if (m_currentProcess == proc)
+            m_currentProcess = nullptr;
+        proc->deleteLater();
+    });
+
+    connect(proc, &QProcess::errorOccurred, this,
+            [this, proc, buffer, finishedOnce, done](QProcess::ProcessError e) {
+        if (e != QProcess::FailedToStart || *finishedOnce)
+            return;
+        *finishedOnce = true;
+        done(false, -1, *buffer, proc->errorString());
+        if (m_currentProcess == proc)
+            m_currentProcess = nullptr;
+    });
+
+    proc->start();
+}
+
+void AptManager::otaStatus(bool streamToLog)
+{
+    if (!isHyggshiOS() || !otaClientInstalled()) {
+        emit otaStatusReady({}, QStringLiteral("hyggshi-ota is not installed."));
+        return;
+    }
+    startOtaProcess(otaClientPath(), { QStringLiteral("status") }, streamToLog,
+        [this](bool normal, int code, const QString& out, const QString& startErr) {
+            QMap<QString, QString> fields;
+            const bool ok = normal && code == 0;
+            if (ok) {
+                // Lines look like "  • Current Version : 1.2 (codename)".
+                for (QString line : out.split('\n', Qt::SkipEmptyParts)) {
+                    line = line.trimmed();
+                    if (line.startsWith(QChar(0x2022)))
+                        line = line.mid(1).trimmed();
+                    const int colon = line.indexOf(':');
+                    if (colon <= 0)
+                        continue;
+                    fields.insert(line.left(colon).trimmed(), line.mid(colon + 1).trimmed());
+                }
+            }
+            QString err;
+            if (!ok)
+                err = !startErr.isEmpty() ? startErr
+                    : QStringLiteral("hyggshi-ota status exited with code %1.").arg(code);
+            emit otaStatusReady(fields, err);
+        });
+}
+
+void AptManager::otaCheck()
+{
+    if (!isHyggshiOS() || !otaClientInstalled()) {
+        emit otaCheckFinished(false, false, QString(), QString(),
+                              QStringLiteral("hyggshi-ota is not installed."));
+        return;
+    }
+    startOtaProcess(otaClientPath(), { QStringLiteral("check") }, true,
+        [this](bool normal, int code, const QString& out, const QString& startErr) {
+            const bool ok = normal && code == 0;
+            if (!ok) {
+                QString err = startErr;
+                if (err.isEmpty()) {
+                    // Surface the CLI's own failure line, if any.
+                    for (const QString& l : out.split('\n', Qt::SkipEmptyParts)) {
+                        if (l.contains(QStringLiteral("Failed")) || l.contains(QStringLiteral("Invalid")) ||
+                            l.contains(QStringLiteral("Detail")))
+                            err += l.trimmed() + '\n';
+                    }
+                    if (err.isEmpty())
+                        err = QStringLiteral("hyggshi-ota check exited with code %1.").arg(code);
+                }
+                emit otaCheckFinished(false, false, QString(), QString(), err.trimmed());
+                return;
+            }
+            static const QRegularExpression curRe(QStringLiteral(R"(Current Version\s*:\s*(\S+))"));
+            static const QRegularExpression latRe(QStringLiteral(R"(Latest Version\s*:\s*(\S+))"));
+            const auto cur = curRe.match(out);
+            const auto lat = latRe.match(out);
+            const bool update = out.contains(QStringLiteral("New update available"));
+            emit otaCheckFinished(true, update,
+                                  cur.hasMatch() ? cur.captured(1) : QString(),
+                                  lat.hasMatch() ? lat.captured(1) : QString(), QString());
+        });
+}
+
+void AptManager::otaUpgrade()
+{
+    if (!isHyggshiOS() || !otaClientInstalled()) {
+        emit otaUpgradeFinished(false, QStringLiteral("hyggshi-ota is not installed."));
+        return;
+    }
+    startOtaProcess(QStringLiteral("pkexec"),
+                    { otaClientPath(), QStringLiteral("upgrade"), QStringLiteral("-y") }, true,
+        [this](bool normal, int code, const QString&, const QString& startErr) {
+            const bool ok = normal && code == 0;
+            QString err;
+            if (!ok) {
+                if (!startErr.isEmpty())
+                    err = startErr;
+                else if (code == 126 || code == 127)
+                    err = QStringLiteral("Authentication was cancelled or pkexec is unavailable.");
+                else
+                    err = QStringLiteral("hyggshi-ota upgrade exited with code %1.").arg(code);
+            }
+            emit otaUpgradeFinished(ok, err);
+        });
 }
 
 // ------------------------------------------------------------
