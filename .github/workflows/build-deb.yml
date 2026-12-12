@@ -175,7 +175,7 @@ jobs:
         with:
           files: release/*.deb
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, 'insider') }}
           generate_release_notes: true
 
 
@@ -229,7 +229,8 @@ jobs:
           sudo apt-get update
 
           sudo apt-get install -y \
-            reprepro \
+            dpkg-dev \
+            apt-utils \
             gnupg \
             pinentry-tty \
             ca-certificates
@@ -307,42 +308,23 @@ jobs:
           path: apt-repo
 
       # --------------------------------------------------------
-      # Configure reprepro
+      # Add packages and rebuild the whole index from pool/
       # --------------------------------------------------------
-      - name: Configure reprepro
+      # reprepro kept its state in db/, which is gitignored, so every run
+      # started empty and Packages only listed the package just added.
+      # scripts/rebuild-index.sh derives the index from pool/ instead.
+      - name: Add packages and rebuild APT index
         run: |
           set -e
 
           cd apt-repo
 
-          mkdir -p conf
-
-          if [ ! -f conf/distributions ]; then
-            cat > conf/distributions <<'EOF'
-          Origin: Hyggshi OS
-          Label: Hyggshi OS
-          Codename: stable
-          Suite: stable
-          Architectures: amd64 arm64 armhf source
-          Components: main
-          Description: Hyggshi OS APT Repository
-          EOF
+          if [ ! -x scripts/rebuild-index.sh ]; then
+            echo "ERROR: scripts/rebuild-index.sh is missing on gh-pages."
+            exit 1
           fi
 
-          echo "APT distributions configuration:"
-          cat conf/distributions
-
-      # --------------------------------------------------------
-      # Add packages
-      # --------------------------------------------------------
-      - name: Include packages into APT repository
-        run: |
-          set -e
-
-          cd apt-repo
-
           shopt -s nullglob
-
           DEBS=(../debs/*.deb)
 
           if [ ${#DEBS[@]} -eq 0 ]; then
@@ -350,22 +332,10 @@ jobs:
             exit 1
           fi
 
-          for deb in "${DEBS[@]}"; do
-            echo "Including package: $deb"
-            reprepro includedeb stable "$deb"
-          done
+          scripts/rebuild-index.sh --no-sign --add "${DEBS[@]}"
 
-      # --------------------------------------------------------
-      # Generate APT Release metadata
-      # --------------------------------------------------------
-      - name: Generate APT Release metadata
-        run: |
-          set -e
-
-          cd apt-repo
-
-          echo "APT repository structure:"
-          find dists/stable -maxdepth 3 -type f -print | sort
+          echo "Packages now in the index:"
+          grep -h -E '^(Package|Version|Architecture):' dists/stable/main/binary-*/Packages | paste - - -
 
       # --------------------------------------------------------
       # Sign Release files
@@ -383,40 +353,42 @@ jobs:
             exit 1
           fi
 
-          cd apt-repo/dists/stable
+          cd apt-repo/dists
 
-          if [ ! -f Release ]; then
-            echo "ERROR: Release file does not exist."
-            exit 1
-          fi
+          for SUITE in stable insider; do
+            if [ ! -f "$SUITE/Release" ]; then
+              echo "ERROR: $SUITE/Release does not exist."
+              exit 1
+            fi
 
-          echo "Signing Release with: $KEY_ID"
+            echo "Signing $SUITE/Release with: $KEY_ID"
 
-          gpg \
-            --batch \
-            --yes \
-            --pinentry-mode loopback \
-            --passphrase "$GPG_PASSPHRASE" \
-            --local-user "$KEY_ID" \
-            --armor \
-            --detach-sign \
-            --output Release.gpg \
-            Release
+            gpg \
+              --batch \
+              --yes \
+              --pinentry-mode loopback \
+              --passphrase "$GPG_PASSPHRASE" \
+              --local-user "$KEY_ID" \
+              --armor \
+              --detach-sign \
+              --output "$SUITE/Release.gpg" \
+              "$SUITE/Release"
 
-          gpg \
-            --batch \
-            --yes \
-            --pinentry-mode loopback \
-            --passphrase "$GPG_PASSPHRASE" \
-            --local-user "$KEY_ID" \
-            --armor \
-            --clearsign \
-            --output InRelease \
-            Release
+            gpg \
+              --batch \
+              --yes \
+              --pinentry-mode loopback \
+              --passphrase "$GPG_PASSPHRASE" \
+              --local-user "$KEY_ID" \
+              --armor \
+              --clearsign \
+              --output "$SUITE/InRelease" \
+              "$SUITE/Release"
+          done
 
           echo
           echo "Generated signatures:"
-          ls -lh Release Release.gpg InRelease
+          ls -lh stable/Release stable/Release.gpg stable/InRelease insider/Release insider/Release.gpg insider/InRelease
 
       # --------------------------------------------------------
       # Verify APT signatures
@@ -425,16 +397,15 @@ jobs:
         run: |
           set -e
 
-          cd apt-repo/dists/stable
+          cd apt-repo/dists
 
-          echo "Verifying Release.gpg..."
+          for SUITE in stable insider; do
+            echo "Verifying $SUITE/Release.gpg..."
+            gpg --verify "$SUITE/Release.gpg" "$SUITE/Release"
 
-          gpg --verify Release.gpg Release
-
-          echo
-          echo "Verifying InRelease..."
-
-          gpg --verify InRelease
+            echo "Verifying $SUITE/InRelease..."
+            gpg --verify "$SUITE/InRelease"
+          done
 
           echo
           echo "GPG signatures verified successfully."
